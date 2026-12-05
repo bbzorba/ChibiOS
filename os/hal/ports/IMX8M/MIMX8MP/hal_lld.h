@@ -212,6 +212,11 @@
 #define MX8MP_CORE_CK                       MX8MP_M7CLK
 
 /**
+ * @brief   CMSIS core clock variable, a constant on this port.
+ */
+#define SystemCoreClock                     MX8MP_CORE_CK
+
+/**
  * @brief   Peripheral reference clock used for UART, GPT, ECSPI, I2C, PWM:
  *          all their roots are left on the 24 MHz oscillator.
  */

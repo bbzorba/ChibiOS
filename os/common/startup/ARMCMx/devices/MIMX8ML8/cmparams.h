@@ -55,6 +55,9 @@
  */
 #define CORTEX_MPU_REGIONS      16
 
+/* The board can override start-up settings (e.g. CRT0_AREAS_NUMBER).*/
+#include "board.h"
+
 /* The following code is not processed when the file is included from an
    asm module.*/
 #if !defined(_FROM_ASM_)

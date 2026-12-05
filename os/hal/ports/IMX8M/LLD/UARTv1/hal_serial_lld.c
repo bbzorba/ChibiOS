@@ -68,7 +68,11 @@ SerialDriver SD4;
  */
 static const SerialConfig default_config = {
   SERIAL_DEFAULT_BITRATE,
-  0U
+  0U,
+  0U,
+  0U,
+  NULL,
+  NULL
 };
 
 /*===========================================================================*/
@@ -95,6 +99,7 @@ static void serial_object_init(SerialDriver *sdp, uint32_t base,
   sdp->oqueue.q_notify = notify;
 #endif
   sdp->oqueue.q_link = sdp;
+  sdp->config   = NULL;
   sdp->base     = base;
   sdp->clk_root = root;
   sdp->clk_gate = gate;
@@ -177,7 +182,7 @@ void sd_lld_init(void) {
  * @notapi
  */
 void sd_lld_start(SerialDriver *sdp, const SerialConfig *config) {
-  uint32_t ubmr;
+  uint32_t ubmr, ucr2 = 0U, ucr3 = 0U, ucr4 = 0U;
 
   if (config == NULL) {
     config = &default_config;
@@ -186,6 +191,7 @@ void sd_lld_start(SerialDriver *sdp, const SerialConfig *config) {
   if (sdp->state == SD_STOP) {
     mx8mp_clock_enable(sdp->clk_root, sdp->clk_gate);
   }
+  sdp->config = config;
 
   osalDbgAssert((config->speed > 0U) &&
                 (config->speed <= (MX8MP_PERCLK / 16U)), "invalid speed");
@@ -202,21 +208,35 @@ void sd_lld_start(SerialDriver *sdp, const SerialConfig *config) {
   while ((REG(sdp, MX8MP_UART_UCR2) & MX8MP_UCR2_SRST) == 0U) {
   }
 
+  /* Line options from the STM32 compatible option words.*/
+  if ((config->cr1 & USART_CR1_PCE) != 0U) {
+    ucr2 |= MX8MP_UCR2_PREN;
+    if ((config->cr1 & USART_CR1_PS) != 0U) {
+      ucr2 |= MX8MP_UCR2_PROE;
+    }
+  }
+  if ((config->cr2 & USART_CR2_STOP2_BITS) != 0U) {
+    ucr2 |= MX8MP_UCR2_STPB;
+  }
+  if ((config->cr2 & USART_CR2_TXINV) != 0U) {
+    ucr3 |= MX8MP_UCR3_INVT;
+  }
+  if ((config->cr2 & USART_CR2_RXINV) != 0U) {
+    ucr4 |= MX8MP_UCR4_INVR;
+  }
+
   /* Rounded divider: bit rate = 24 MHz / (UBMR + 1) with UBIR = 15.*/
   ubmr = (MX8MP_PERCLK + (config->speed / 2U)) / config->speed - 1U;
 
-  REG(sdp, MX8MP_UART_UCR3) = MX8MP_UCR3_RXDMUXSEL;
-  REG(sdp, MX8MP_UART_UCR4) = MX8MP_UCR4_DREN | MX8MP_UCR4_OREN;
+  REG(sdp, MX8MP_UART_UCR3) = MX8MP_UCR3_RXDMUXSEL | ucr3;
+  REG(sdp, MX8MP_UART_UCR4) = MX8MP_UCR4_DREN | MX8MP_UCR4_OREN | ucr4;
   REG(sdp, MX8MP_UART_UFCR) = MX8MP_UFCR_RXTL(1) | MX8MP_UFCR_RFDIV_1 |
                               MX8MP_UFCR_TXTL(8);
   REG(sdp, MX8MP_UART_UBIR) = 15U;
   REG(sdp, MX8MP_UART_UBMR) = ubmr;
   REG(sdp, MX8MP_UART_UCR2) = MX8MP_UCR2_SRST | MX8MP_UCR2_RXEN |
                               MX8MP_UCR2_TXEN | MX8MP_UCR2_WS |
-                              MX8MP_UCR2_IRTS |
-                              (config->ucr2 & (MX8MP_UCR2_STPB |
-                                               MX8MP_UCR2_PREN |
-                                               MX8MP_UCR2_PROE));
+                              MX8MP_UCR2_IRTS | ucr2;
   REG(sdp, MX8MP_UART_UCR1) = MX8MP_UCR1_UARTEN;
 
   nvicEnableVector(sdp->irq, MX8MP_SERIAL_UART_IRQ_PRIORITY);
@@ -237,6 +257,7 @@ void sd_lld_stop(SerialDriver *sdp) {
     nvicDisableVector(sdp->irq);
     REG(sdp, MX8MP_UART_UCR1) = 0U;
     REG(sdp, MX8MP_UART_UCR4) = 0U;
+    sdp->config = NULL;
   }
 }
 
@@ -247,6 +268,10 @@ void sd_lld_stop(SerialDriver *sdp) {
  */
 void sd_lld_serve_interrupt(SerialDriver *sdp) {
   uint32_t ucr1;
+
+  if ((sdp->config != NULL) && (sdp->config->irq_cb != NULL)) {
+    sdp->config->irq_cb(sdp->config->ctx);
+  }
 
   /* Receiver: drain the FIFO.*/
   osalSysLockFromISR();

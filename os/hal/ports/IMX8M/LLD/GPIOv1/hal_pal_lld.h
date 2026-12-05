@@ -43,6 +43,13 @@
 
 #undef PAL_MODE_INPUT_ANALOG
 
+/**
+ * @brief   GPIO combined interrupts priority.
+ */
+#if !defined(MX8MP_PAL_IRQ_PRIORITY) || defined(__DOXYGEN__)
+#define MX8MP_PAL_IRQ_PRIORITY      10
+#endif
+
 /* Specifies the new pin modes and the new initialization API.*/
 #define PAL_NEW_INIT
 
@@ -155,6 +162,14 @@ typedef uint32_t iopadid_t;
 #define GPIO4                       IOPORT4
 #define GPIO5                       IOPORT5
 
+/* Letter aliases (GPIOA = GPIO1 ... GPIOE = GPIO5), so that board
+   descriptions written with STM32-style port letters work unchanged.*/
+#define GPIOA                       IOPORT1
+#define GPIOB                       IOPORT2
+#define GPIOC                       IOPORT3
+#define GPIOD                       IOPORT4
+#define GPIOE                       IOPORT5
+
 /*===========================================================================*/
 /* Implementation, some of the following macros could be implemented as      */
 /* functions, if so please put them in pal_lld.c.                            */
@@ -265,10 +280,58 @@ typedef uint32_t iopadid_t;
 #define pal_lld_setpadmode(port, pad, mode)                                 \
   _pal_lld_setgroupmode(port, 1U << (pad), mode)
 
+#if (PAL_USE_CALLBACKS == TRUE) || (PAL_USE_WAIT == TRUE) ||                 \
+    defined(__DOXYGEN__)
+/**
+ * @brief   Bank index (0..4) of a GPIO port.
+ */
+#define MX8MP_GPIO_INDEX(port)                                              \
+  ((((uint32_t)(port)) - MX8MP_GPIO1_BASE) >> 16U)
+
+/**
+ * @brief   Pad event enable.
+ */
+#define pal_lld_enablepadevent(port, pad, mode)                             \
+  _pal_lld_enablepadevent(port, pad, mode)
+
+/**
+ * @brief   Pad event disable.
+ */
+#define pal_lld_disablepadevent(port, pad)                                  \
+  _pal_lld_disablepadevent(port, pad)
+
+/**
+ * @brief   Returns a PAL event structure associated to a pad.
+ */
+#define pal_lld_get_pad_event(port, pad)                                    \
+  &_pal_events[(MX8MP_GPIO_INDEX(port) * 32U) + (pad)]
+
+/**
+ * @brief   Returns a PAL event structure associated to a line.
+ */
+#define pal_lld_get_line_event(line)                                        \
+  &_pal_events[(MX8MP_GPIO_INDEX(PAL_PORT(line)) * 32U) + PAL_PAD(line)]
+
+/**
+ * @brief   Pad event enable check.
+ */
+#define pal_lld_ispadeventenabled(port, pad)                                \
+  (((port)->IMR & (1U << (pad))) != 0U)
+
+#if !defined(__DOXYGEN__)
+extern palevent_t _pal_events[MX8MP_NUM_GPIO_PORTS * 32U];
+#endif
+#endif /* PAL_USE_CALLBACKS || PAL_USE_WAIT */
+
 #ifdef __cplusplus
 extern "C" {
 #endif
   void __pal_lld_init(void);
+#if (PAL_USE_CALLBACKS == TRUE) || (PAL_USE_WAIT == TRUE)
+  void _pal_lld_enablepadevent(ioportid_t port, iopadid_t pad,
+                               iopadevent_t mode);
+  void _pal_lld_disablepadevent(ioportid_t port, iopadid_t pad);
+#endif
   void _pal_lld_modifyport(ioportid_t port, ioportmask_t clear,
                            ioportmask_t set);
   void _pal_lld_toggleport(ioportid_t port, ioportmask_t bits);

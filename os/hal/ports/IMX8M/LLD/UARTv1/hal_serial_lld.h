@@ -67,10 +67,12 @@
 #define MX8MP_UCR2_PREN                     (1U << 8)
 #define MX8MP_UCR2_IRTS                     (1U << 14)
 
+#define MX8MP_UCR3_INVT                     (1U << 1)
 #define MX8MP_UCR3_RXDMUXSEL                (1U << 2)
 
 #define MX8MP_UCR4_DREN                     (1U << 0)
 #define MX8MP_UCR4_OREN                     (1U << 1)
+#define MX8MP_UCR4_INVR                     (1U << 9)
 
 #define MX8MP_UFCR_RXTL(n)                  ((uint32_t)(n) << 0)
 #define MX8MP_UFCR_RFDIV_1                  (5U << 7)
@@ -84,6 +86,38 @@
 
 #define MX8MP_UTS_TXFULL                    (1U << 4)
 #define MX8MP_UTS_RXEMPTY                   (1U << 5)
+/** @} */
+
+/**
+ * @name    STM32 USART compatible option bits
+ * @details Portable code written for the STM32 serial driver (ArduPilot)
+ *          fills @p cr1, @p cr2 and @p cr3 of the configuration with these
+ *          STM32 bit values. The i.MX driver decodes the ones it can do:
+ *          parity, two stop bits, RX and TX inversion.
+ * @{
+ */
+#if !defined(USART_CR1_UE)
+#define USART_CR1_UE                        (1U << 0)
+#define USART_CR1_IDLEIE                    (1U << 4)
+#define USART_CR1_RXNEIE                    (1U << 5)
+#define USART_CR1_PS                        (1U << 9)
+#define USART_CR1_PCE                       (1U << 10)
+#define USART_CR1_M0                        (1U << 12)
+#define USART_CR1_OVER8                     (1U << 15)
+#define USART_CR1_M                         ((1U << 28) | (1U << 12))
+#define USART_CR2_STOP1_BITS                (0U << 12)
+#define USART_CR2_STOP2_BITS                (2U << 12)
+#define USART_CR2_SWAP                      (1U << 15)
+#define USART_CR2_RXINV                     (1U << 16)
+#define USART_CR2_TXINV                     (1U << 17)
+#define USART_CR3_HDSEL                     (1U << 3)
+#define USART_CR3_DMAR                      (1U << 6)
+#define USART_CR3_DMAT                      (1U << 7)
+#define USART_CR3_RTSE                      (1U << 8)
+#define USART_CR3_CTSE                      (1U << 9)
+#define USART_CR3_ONEBIT                    (1U << 11)
+#define USART_CR3_DEM                       (1U << 14)
+#endif
 /** @} */
 
 /*===========================================================================*/
@@ -126,6 +160,11 @@
 /*===========================================================================*/
 
 /**
+ * @brief   Interrupt callback type.
+ */
+typedef void (*uartirq_t)(void *ctx);
+
+/**
  * @brief   i.MX 8M Serial Driver configuration structure.
  */
 typedef struct hal_serial_config {
@@ -135,10 +174,20 @@ typedef struct hal_serial_config {
   uint32_t                  speed;
   /* End of the mandatory fields.*/
   /**
-   * @brief Extra UCR2 bits: @p MX8MP_UCR2_STPB (2 stop bits),
-   *        @p MX8MP_UCR2_PREN (parity), @p MX8MP_UCR2_PROE (odd parity).
+   * @brief STM32 compatible option words (see @p USART_CR1_PCE etc.).
    */
-  uint32_t                  ucr2;
+  uint32_t                  cr1;
+  uint32_t                  cr2;
+  uint32_t                  cr3;
+  /**
+   * @brief Optional callback at every UART interrupt, before the driver
+   *        serves it.
+   */
+  uartirq_t                 irq_cb;
+  /**
+   * @brief Argument of @p irq_cb.
+   */
+  void                      *ctx;
 } SerialConfig;
 
 /**
@@ -157,6 +206,8 @@ typedef struct hal_serial_config {
   /* Output circular buffer.*/                                              \
   uint8_t                   ob[SERIAL_BUFFERS_SIZE];                        \
   /* End of the mandatory fields.*/                                         \
+  /* Current configuration.*/                                              \
+  const SerialConfig        *config;                                        \
   /* UART registers base.*/                                                 \
   uint32_t                  base;                                           \
   /* Clock root and gate indexes.*/                                         \
