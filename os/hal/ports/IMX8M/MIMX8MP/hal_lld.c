@@ -1,0 +1,155 @@
+/*
+    ChibiOS - Copyright (C) 2006-2026 Giovanni Di Sirio.
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+*/
+
+/**
+ * @file    MIMX8MP/hal_lld.c
+ * @brief   i.MX 8M Plus Cortex-M7 HAL Driver subsystem low level driver code.
+ *
+ * @addtogroup HAL
+ * @{
+ */
+
+#include "hal.h"
+
+/*===========================================================================*/
+/* Driver local definitions.                                                 */
+/*===========================================================================*/
+
+/* Gates the M7 always needs, whatever Linux does with its own requests:
+   pad mux, bus fabric while the A53 cluster sleeps, OCRAM/RDC, debug, the
+   Messaging Unit (doorbells to Linux) and OCOTP (unique ID). Without the
+   domain-1 request an M7 access to a gate Linux switched off never
+   completes and stalls the whole SoC.*/
+static const uint8_t mx8mp_m7_gates[] = {
+  MX8MP_CCGR_IOMUX, MX8MP_CCGR_IPMUX1, MX8MP_CCGR_IPMUX2, MX8MP_CCGR_IPMUX3,
+  MX8MP_CCGR_OCRAM, MX8MP_CCGR_RDC,
+  MX8MP_CCGR_SIM_M, MX8MP_CCGR_SIM_MAIN, MX8MP_CCGR_SIM_S,
+  MX8MP_CCGR_SIM_WAKEUP,
+  MX8MP_CCGR_DEBUG, MX8MP_CCGR_SEC_DEBUG,
+  MX8MP_CCGR_MU, MX8MP_CCGR_OCOTP,
+  MX8MP_CCGR_GPIO1, MX8MP_CCGR_GPIO2, MX8MP_CCGR_GPIO3, MX8MP_CCGR_GPIO4,
+  MX8MP_CCGR_GPIO5,
+};
+
+/*===========================================================================*/
+/* Driver exported variables.                                                */
+/*===========================================================================*/
+
+/*===========================================================================*/
+/* Driver local variables and types.                                         */
+/*===========================================================================*/
+
+/*===========================================================================*/
+/* Driver local functions.                                                   */
+/*===========================================================================*/
+
+/*===========================================================================*/
+/* Driver interrupt handlers.                                                */
+/*===========================================================================*/
+
+/*===========================================================================*/
+/* Driver exported functions.                                                */
+/*===========================================================================*/
+
+/**
+ * @brief   MPU setup for an M7 image running next to Linux.
+ * @details Called from @p __cpu_init(), before the caches are enabled and
+ *          before .data/.bss are touched. Region numbers grow with priority.
+ *          - 0: peripheral space 0x30000000-0x3FFFFFFF as Device, XN. The
+ *               M7's speculative reads into this space otherwise disturb
+ *               other bus masters (seen as eMMC errors under U-Boot).
+ *          - 1: the shared memory window (RPMsg) Normal, non-cacheable, XN:
+ *               the M7 caches are not coherent with the A53s.
+ *          - 2: the M7's DDR window Normal, write-back cacheable,
+ *               executable.
+ */
+void mx8mp_mpu_init(void) {
+
+  mpuDisable();
+
+  mpuConfigureRegion(MPU_REGION_0, 0x30000000U,
+                     MPU_RASR_ATTR_AP_RW_RW | MPU_RASR_ATTR_SHARED_DEVICE |
+                     MPU_RASR_ATTR_XN | MPU_RASR_SIZE_256M | MPU_RASR_ENABLE);
+
+#if MX8MP_SHMEM_SIZE > 0U
+  mpuConfigureRegion(MPU_REGION_1, MX8MP_SHMEM_BASE,
+                     MPU_RASR_ATTR_AP_RW_RW | MPU_RASR_ATTR_NON_CACHEABLE |
+                     MPU_RASR_ATTR_S | MPU_RASR_ATTR_XN |
+                     MPU_RASR_SIZE(__builtin_ctz(MX8MP_SHMEM_SIZE) - 1U) |
+                     MPU_RASR_ENABLE);
+#else
+  mpuConfigureRegion(MPU_REGION_1, 0U, 0U);
+#endif
+
+  mpuConfigureRegion(MPU_REGION_2, MX8MP_DDR_BASE,
+                     MPU_RASR_ATTR_AP_RW_RW | MPU_RASR_ATTR_CACHEABLE_WB_WA |
+                     MPU_RASR_SIZE(__builtin_ctz(MX8MP_DDR_SIZE) - 1U) |
+                     MPU_RASR_ENABLE);
+
+  /* Regions possibly left behind by a bootloader.*/
+  for (uint32_t r = 3U; r < 8U; r++) {
+    mpuConfigureRegion(r, 0U, 0U);
+  }
+
+  mpuEnable(MPU_CTRL_PRIVDEFENA);
+}
+
+/**
+ * @brief   M7 clock setup.
+ * @details Selects the M7 core clock root and requests the gates the M7
+ *          needs for its own domain. PLLs, bus roots and power domains are
+ *          left to Linux/ATF.
+ * @note    Peripheral drivers enable their own roots and gates with
+ *          @p mx8mp_clock_enable().
+ */
+void mx8mp_clock_init(void) {
+
+#if MX8MP_NO_INIT == FALSE
+  /* Core clock root: the selected source, no division.*/
+  MX8MP_CCM_ROOT(MX8MP_ROOT_ARM_M7) = MX8MP_CCM_ROOT_ENABLE |
+                                      MX8MP_CCM_ROOT_MUX(MX8MP_M7CLK_MUX) |
+                                      MX8MP_CCM_ROOT_PRE(1) |
+                                      MX8MP_CCM_ROOT_POST(1);
+
+  for (unsigned i = 0U; i < sizeof(mx8mp_m7_gates); i++) {
+    MX8MP_CCM_CCGR_SET(mx8mp_m7_gates[i]) = MX8MP_CCGR_DOMAIN1;
+  }
+#endif
+}
+
+/**
+ * @brief   Low level HAL driver initialization.
+ *
+ * @notapi
+ */
+void hal_lld_init(void) {
+
+  /* Clocks are already set up from __early_init().*/
+}
+
+/**
+ * @brief   Core initialization hook, replaces the weak one in crt1.c.
+ * @details The MPU must be programmed before the caches are switched on,
+ *          the shared window below 0x80000000 would otherwise be cached.
+ */
+void __cpu_init(void) {
+
+  mx8mp_mpu_init();
+  SCB_EnableICache();
+  SCB_EnableDCache();
+}
+
+/** @} */
