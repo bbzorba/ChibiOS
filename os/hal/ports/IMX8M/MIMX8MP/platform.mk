@@ -24,6 +24,7 @@ else
 endif
 
 # Drivers compatible with the platform.
+include $(CHIBIOS)/os/hal/ports/IMX8M/LLD/ECSPIv1/driver.mk
 include $(CHIBIOS)/os/hal/ports/IMX8M/LLD/GPIOv1/driver.mk
 include $(CHIBIOS)/os/hal/ports/IMX8M/LLD/GPTv1/driver.mk
 include $(CHIBIOS)/os/hal/ports/IMX8M/LLD/RPMSGv1/driver.mk

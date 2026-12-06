@@ -38,6 +38,9 @@
 #define MX8MP_GPT1_BASE         0x302D0000U
 #define MX8MP_IOMUXC_BASE       0x30330000U
 #define MX8MP_SRC_BASE          0x30390000U
+#define MX8MP_ECSPI1_BASE       0x30820000U
+#define MX8MP_ECSPI2_BASE       0x30830000U
+#define MX8MP_ECSPI3_BASE       0x30840000U
 #define MX8MP_UART1_BASE        0x30860000U
 #define MX8MP_UART3_BASE        0x30880000U
 #define MX8MP_UART2_BASE        0x30890000U
@@ -57,6 +60,11 @@
 #define MX8MP_HAS_UART2         TRUE
 #define MX8MP_HAS_UART3         TRUE
 #define MX8MP_HAS_UART4         TRUE
+
+/* ECSPI attributes.*/
+#define MX8MP_HAS_ECSPI1        TRUE
+#define MX8MP_HAS_ECSPI2        TRUE
+#define MX8MP_HAS_ECSPI3        TRUE
 
 /* GPIO attributes.*/
 #define MX8MP_NUM_GPIO_PORTS    5U
