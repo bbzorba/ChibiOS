@@ -256,6 +256,14 @@
   MX8MP_CCM_CCGR_SET(ccgr) = MX8MP_CCGR_DOMAIN1;                            \
 } while (false)
 
+/**
+ * @name    System Reset Controller
+ * @{
+ */
+#define MX8MP_SRC_M7RCR             (*(volatile uint32_t *)0x3039000CU)
+#define MX8MP_SRC_M7RCR_SW_M7C_RST  (1U << 1)
+/** @} */
+
 /*===========================================================================*/
 /* External declarations.                                                    */
 /*===========================================================================*/

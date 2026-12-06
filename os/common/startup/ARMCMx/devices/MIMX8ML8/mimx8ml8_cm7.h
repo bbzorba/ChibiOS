@@ -94,6 +94,14 @@ typedef enum IRQn {
 
 #include "core_cm7.h"
 
+/* The reset of this core is owned by the SoC's System Reset Controller, so
+   the system reset goes through SRC_M7RCR: it resets the M7 only (TCM, DDR
+   and Linux on the A53s are left alone), see mx8mp_system_reset() in
+   hal_lld.c.*/
+#undef NVIC_SystemReset
+#define NVIC_SystemReset            mx8mp_system_reset
+__NO_RETURN void mx8mp_system_reset(void);
+
 #ifdef __cplusplus
 }
 #endif

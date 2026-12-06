@@ -141,6 +141,24 @@ void hal_lld_init(void) {
 }
 
 /**
+ * @brief   Resets the M7 core, nothing else.
+ * @details Sets SRC_M7RCR.SW_M7C_RST. Dirty data cache lines are written
+ *          back first, so DDR words that must survive the reset (reboot
+ *          flags, persistent data) reach the memory. Execution restarts at
+ *          the TCM vector table, the loader that U-Boot started.
+ */
+void mx8mp_system_reset(void) {
+
+  __disable_irq();
+  SCB_CleanDCache();
+  __DSB();
+  MX8MP_SRC_M7RCR |= MX8MP_SRC_M7RCR_SW_M7C_RST;
+  __DSB();
+  while (true) {
+  }
+}
+
+/**
  * @brief   Core initialization hook, replaces the weak one in crt1.c.
  * @details The MPU must be programmed before the caches are switched on,
  *          the shared window below 0x80000000 would otherwise be cached.
