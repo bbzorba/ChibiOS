@@ -141,7 +141,7 @@ typedef struct {
 #define ALIVE                   (*(volatile uint32_t *)(MX8MP_RPMSG_RSC_TABLE_BASE + 0x100U))
 
 #define NUM                     MX8MP_RPMSG_VRING_NUM
-#define RPMSG_THREAD_STACK      1024U
+#define RPMSG_THREAD_STACK      2048U
 
 /*===========================================================================*/
 /* Driver exported variables.                                                */
@@ -367,6 +367,8 @@ static bool rx_message(volatile vring_desc_t *d) {
   for (uint32_t i = 0U; i < n; i++) {
     sdIncomingDataI(rpmsg_sdp, p[i]);
   }
+  /* A reader woken above may outrank this thread.*/
+  osalOsRescheduleS();
   osalSysUnlock();
   stats.rx_msgs++;
   stats.rx_bytes += n;
@@ -409,6 +411,8 @@ static uint32_t tx_take(void) {
   if ((n > 0U) && oqIsEmptyI(&rpmsg_sdp->oqueue)) {
     chnAddFlagsI(rpmsg_sdp, CHN_OUTPUT_EMPTY | CHN_TRANSMISSION_END);
   }
+  /* oqGetI() may have woken a writer that outranks this thread.*/
+  osalOsRescheduleS();
   osalSysUnlock();
   return n;
 }
@@ -539,7 +543,18 @@ void mx8mp_rpmsg_start(SerialDriver *sdp) {
       "rpmsg", THD_WORKING_AREA_BASE(rpmsg_wa), THD_WORKING_AREA_END(rpmsg_wa),
       MX8MP_RPMSG_THREAD_PRIORITY, rpmsg_thread_fn, NULL
     };
+#if CH_DBG_FILL_THREADS == TRUE
+    /* chThdCreateI() does not fill the stack (only chThdCreate() does): fill
+       it here, or stack checkers that count the fill pattern (ArduPilot's
+       stack_free(), @SYS/threads.txt) report 0 bytes free.*/
+    for (size_t i = 0U; i < sizeof (rpmsg_wa); i++) {
+      ((uint8_t *)rpmsg_wa)[i] = CH_DBG_STACK_FILL_VALUE;
+    }
+#endif
     rpmsg_thread = chThdCreateI(&td);
+    /* The new thread may outrank the caller: reschedule before sdStart()
+       unlocks, or chSysUnlock() halts with the kernel checks enabled.*/
+    osalOsRescheduleS();
   }
 }
 
@@ -563,12 +578,20 @@ void mx8mp_rpmsg_get_stats(mx8mp_rpmsg_stats_t *sp) {
 
 /**
  * @brief   Output queue notification: wakes the thread.
+ * @details Called by the queue code inside the writer's locked section. The
+ *          RPMsg thread usually outranks the writer: from a thread, switch to
+ *          it now (also required by the kernel checks: chSysUnlock() halts
+ *          if a higher-priority thread is left ready). From an ISR the IRQ
+ *          epilogue reschedules.
  * @iclass
  */
 void mx8mp_rpmsg_notify(void) {
 
   if (rpmsg_thread != NULL) {
     chEvtSignalI(rpmsg_thread, 1U);
+    if (!port_is_isr_context()) {
+      osalOsRescheduleS();
+    }
   }
 }
 
