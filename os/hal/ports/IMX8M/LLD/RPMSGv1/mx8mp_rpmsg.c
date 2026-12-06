@@ -163,6 +163,7 @@ static bool ready;              /* vdev is DRIVER_OK and rings are synced.  */
 static bool ns_pending;
 static uint8_t kick_pending;    /* bit n: vring n needs a doorbell.         */
 static uint8_t tx_buf[MX8MP_RPMSG_MAX_PAYLOAD];
+static mx8mp_rpmsg_stats_t stats;
 
 /*===========================================================================*/
 /* Driver local functions.                                                   */
@@ -299,6 +300,10 @@ static void rpmsg_send(uint32_t dst, const uint8_t *data, uint32_t n) {
   h->len      = (uint16_t)n;
   h->flags    = 0U;
   ring_return(0U, head, MX8MP_RPMSG_HDR_SIZE + n);
+  if (dst != MX8MP_RPMSG_NS_ADDR) {
+    stats.tx_msgs++;
+    stats.tx_bytes += n;
+  }
   kick_pending |= 1U;
 }
 
@@ -356,12 +361,15 @@ static bool rx_message(volatile vring_desc_t *d) {
   }
   if (iqGetEmptyI(&rpmsg_sdp->iqueue) < n) {
     osalSysUnlock();
+    stats.rx_queue_full++;
     return false;
   }
   for (uint32_t i = 0U; i < n; i++) {
     sdIncomingDataI(rpmsg_sdp, p[i]);
   }
   osalSysUnlock();
+  stats.rx_msgs++;
+  stats.rx_bytes += n;
   return true;
 }
 
@@ -421,6 +429,16 @@ static void process_tx(void) {
     }
     rpmsg_send(PEER->addr, tx_buf, n);
   }
+  if (ring_pending(0U) == 0U) {
+    bool more;
+
+    osalSysLock();
+    more = !oqIsEmptyI(&rpmsg_sdp->oqueue);
+    osalSysUnlock();
+    if (more) {
+      stats.tx_ring_full++;
+    }
+  }
 }
 
 static void poll(void) {
@@ -429,6 +447,7 @@ static void poll(void) {
   /* Linux's doorbell: reading RR clears RF and lets its mailbox send again.*/
   if ((MU_SR & MU_SR_RF(MU_CHANNEL)) != 0U) {
     (void)MU_RR(MU_CHANNEL);
+    stats.mu_rx++;
   }
 
   if (rpmsg_sdp->state != SD_READY) {
@@ -471,6 +490,7 @@ static void poll(void) {
     kick_pending &= (uint8_t)~(1U << vqid);
     __DSB();
     MU_TR(MU_CHANNEL) = vqid << 16;
+    stats.kicks++;
   }
 }
 
@@ -530,6 +550,15 @@ void mx8mp_rpmsg_stop(SerialDriver *sdp) {
 
   (void)sdp;
   ready = false;
+}
+
+/**
+ * @brief   Copies the link statistics.
+ * @note    Not atomic across fields; the counters are informational.
+ */
+void mx8mp_rpmsg_get_stats(mx8mp_rpmsg_stats_t *sp) {
+
+  *sp = stats;
 }
 
 /**

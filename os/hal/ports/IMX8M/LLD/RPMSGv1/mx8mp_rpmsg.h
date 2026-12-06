@@ -87,6 +87,25 @@
 #endif
 
 /*===========================================================================*/
+/* Driver data structures and types.                                         */
+/*===========================================================================*/
+
+/**
+ * @brief   Link statistics, free running 32 bit counters since boot.
+ * @note    Written by the RPMsg thread only; read-only for everybody else.
+ */
+typedef struct {
+  uint32_t rx_msgs;             /**< Messages from Linux put into the queue.*/
+  uint32_t rx_bytes;            /**< Payload bytes of those messages.       */
+  uint32_t tx_msgs;             /**< Messages sent to Linux (no NS).        */
+  uint32_t tx_bytes;            /**< Payload bytes of those messages.       */
+  uint32_t kicks;               /**< Doorbells sent to Linux.               */
+  uint32_t mu_rx;               /**< Doorbells received from Linux.         */
+  uint32_t tx_ring_full;        /**< Output data waiting, no free buffer.   */
+  uint32_t rx_queue_full;       /**< Input queue had no room for a message. */
+} mx8mp_rpmsg_stats_t;
+
+/*===========================================================================*/
 /* External declarations.                                                    */
 /*===========================================================================*/
 
@@ -97,6 +116,7 @@ extern "C" {
   void mx8mp_rpmsg_start(SerialDriver *sdp);
   void mx8mp_rpmsg_stop(SerialDriver *sdp);
   void mx8mp_rpmsg_notify(void);
+  void mx8mp_rpmsg_get_stats(mx8mp_rpmsg_stats_t *sp);
 #ifdef __cplusplus
 }
 #endif
