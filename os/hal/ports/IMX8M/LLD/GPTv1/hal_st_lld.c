@@ -138,7 +138,16 @@ void st_lld_init(void) {
  */
 void st_lld_serve_interrupt(void) {
 #if OSAL_ST_MODE == OSAL_ST_MODE_FREERUNNING
+  static uint32_t last_check;
+  uint32_t now = MX8MP_GPT_REG(MX8MP_GPT_CNT);
   uint32_t sr = MX8MP_GPT_REG(MX8MP_GPT_SR);
+
+  /* A Linux reboot sets the M7 clock root back to 200 MHz; look about
+     every millisecond.*/
+  if ((now - last_check) >= (OSAL_ST_FREQUENCY / 1000U)) {
+    last_check = now;
+    mx8mp_clock_check();
+  }
 
   MX8MP_GPT_REG(MX8MP_GPT_SR) = sr;
   if (((sr & MX8MP_GPT_SR_OF1) != 0U) &&

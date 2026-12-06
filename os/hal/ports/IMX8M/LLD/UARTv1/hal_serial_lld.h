@@ -141,6 +141,14 @@
 #define MX8MP_SERIAL_USE_UART4              FALSE
 #endif
 
+/**
+ * @brief   SDR1 enable: serial driver over RPMsg (shared memory link to
+ *          Linux), see RPMSGv1/mx8mp_rpmsg.c.
+ */
+#if !defined(MX8MP_SERIAL_USE_RPMSG1) || defined(__DOXYGEN__)
+#define MX8MP_SERIAL_USE_RPMSG1             FALSE
+#endif
+
 #if !defined(MX8MP_SERIAL_UART_IRQ_PRIORITY) || defined(__DOXYGEN__)
 #define MX8MP_SERIAL_UART_IRQ_PRIORITY      12
 #endif
@@ -151,7 +159,8 @@
 /*===========================================================================*/
 
 #if !MX8MP_SERIAL_USE_UART1 && !MX8MP_SERIAL_USE_UART2 &&                    \
-    !MX8MP_SERIAL_USE_UART3 && !MX8MP_SERIAL_USE_UART4
+    !MX8MP_SERIAL_USE_UART3 && !MX8MP_SERIAL_USE_UART4 &&                    \
+    !MX8MP_SERIAL_USE_RPMSG1
 #error "SERIAL driver activated but no UART peripheral assigned"
 #endif
 
@@ -235,6 +244,10 @@ extern SerialDriver SD3;
 #endif
 #if MX8MP_SERIAL_USE_UART4 && !defined(__DOXYGEN__)
 extern SerialDriver SD4;
+#endif
+
+#if MX8MP_SERIAL_USE_RPMSG1 && !defined(__DOXYGEN__)
+extern SerialDriver SDR1;
 #endif
 
 #ifdef __cplusplus

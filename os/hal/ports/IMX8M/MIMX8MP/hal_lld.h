@@ -257,6 +257,14 @@
 } while (false)
 
 /**
+ * @brief   Value of the M7 core clock root register set by
+ *          @p mx8mp_clock_init(): enabled, selected source, no division.
+ */
+#define MX8MP_M7_ROOT_VALUE                                                 \
+  (MX8MP_CCM_ROOT_ENABLE | MX8MP_CCM_ROOT_MUX(MX8MP_M7CLK_MUX) |            \
+   MX8MP_CCM_ROOT_PRE(1) | MX8MP_CCM_ROOT_POST(1))
+
+/**
  * @name    System Reset Controller
  * @{
  */
@@ -278,6 +286,7 @@ extern "C" {
 #endif
   void hal_lld_init(void);
   void mx8mp_clock_init(void);
+  void mx8mp_clock_check(void);
   void mx8mp_mpu_init(void);
 #ifdef __cplusplus
 }

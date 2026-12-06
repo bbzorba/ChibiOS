@@ -30,6 +30,10 @@
 
 #if (HAL_USE_SERIAL == TRUE) || defined(__DOXYGEN__)
 
+#if MX8MP_SERIAL_USE_RPMSG1
+#include "mx8mp_rpmsg.h"
+#endif
+
 /*===========================================================================*/
 /* Driver local definitions.                                                 */
 /*===========================================================================*/
@@ -57,6 +61,9 @@ SerialDriver SD3;
 #endif
 #if MX8MP_SERIAL_USE_UART4 || defined(__DOXYGEN__)
 SerialDriver SD4;
+#endif
+#if MX8MP_SERIAL_USE_RPMSG1 || defined(__DOXYGEN__)
+SerialDriver SDR1;
 #endif
 
 /*===========================================================================*/
@@ -87,6 +94,17 @@ static void notify(io_queue_t *qp) {
 
   REG(sdp, MX8MP_UART_UCR1) |= MX8MP_UCR1_TRDYEN;
 }
+
+#if MX8MP_SERIAL_USE_RPMSG1
+/**
+ * @brief   Output queue notification of the RPMsg instance.
+ */
+static void rpmsg_notify(io_queue_t *qp) {
+
+  (void)qp;
+  mx8mp_rpmsg_notify();
+}
+#endif
 
 static void serial_object_init(SerialDriver *sdp, uint32_t base,
                                uint8_t root, uint8_t gate, uint8_t irq) {
@@ -169,6 +187,12 @@ void sd_lld_init(void) {
   serial_object_init(&SD4, MX8MP_UART4_BASE, MX8MP_ROOT_UART4,
                      MX8MP_CCGR_UART4, UART4_IRQn);
 #endif
+#if MX8MP_SERIAL_USE_RPMSG1 == TRUE
+  /* No registers, clocks or interrupt: the link is polled by a thread.*/
+  serial_object_init(&SDR1, 0U, 0U, 0U, 0U);
+  SDR1.oqueue.q_notify = rpmsg_notify;
+  mx8mp_rpmsg_init();
+#endif
 }
 
 /**
@@ -183,6 +207,14 @@ void sd_lld_init(void) {
  */
 void sd_lld_start(SerialDriver *sdp, const SerialConfig *config) {
   uint32_t ubmr, ucr2 = 0U, ucr3 = 0U, ucr4 = 0U;
+
+#if MX8MP_SERIAL_USE_RPMSG1
+  if (sdp == &SDR1) {
+    /* Speed and line options mean nothing here.*/
+    mx8mp_rpmsg_start(sdp);
+    return;
+  }
+#endif
 
   if (config == NULL) {
     config = &default_config;
@@ -252,6 +284,13 @@ void sd_lld_start(SerialDriver *sdp, const SerialConfig *config) {
  * @notapi
  */
 void sd_lld_stop(SerialDriver *sdp) {
+
+#if MX8MP_SERIAL_USE_RPMSG1
+  if (sdp == &SDR1) {
+    mx8mp_rpmsg_stop(sdp);
+    return;
+  }
+#endif
 
   if (sdp->state == SD_READY) {
     nvicDisableVector(sdp->irq);

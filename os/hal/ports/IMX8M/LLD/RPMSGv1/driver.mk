@@ -1,0 +1,3 @@
+PLATFORMSRC += $(CHIBIOS)/os/hal/ports/IMX8M/LLD/RPMSGv1/mx8mp_rpmsg.c
+
+PLATFORMINC += $(CHIBIOS)/os/hal/ports/IMX8M/LLD/RPMSGv1

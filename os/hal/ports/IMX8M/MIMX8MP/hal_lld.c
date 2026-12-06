@@ -119,13 +119,26 @@ void mx8mp_clock_init(void) {
 
 #if MX8MP_NO_INIT == FALSE
   /* Core clock root: the selected source, no division.*/
-  MX8MP_CCM_ROOT(MX8MP_ROOT_ARM_M7) = MX8MP_CCM_ROOT_ENABLE |
-                                      MX8MP_CCM_ROOT_MUX(MX8MP_M7CLK_MUX) |
-                                      MX8MP_CCM_ROOT_PRE(1) |
-                                      MX8MP_CCM_ROOT_POST(1);
+  MX8MP_CCM_ROOT(MX8MP_ROOT_ARM_M7) = MX8MP_M7_ROOT_VALUE;
 
   for (unsigned i = 0U; i < sizeof(mx8mp_m7_gates); i++) {
     MX8MP_CCM_CCGR_SET(mx8mp_m7_gates[i]) = MX8MP_CCGR_DOMAIN1;
+  }
+#endif
+}
+
+/**
+ * @brief   Restores the M7 core clock root if something changed it.
+ * @details A Linux reboot (A53 only) runs the boot ROM and U-Boot SPL
+ *          again, which sets this root back to its reset value (200 MHz)
+ *          while the M7 keeps running. Called from the system timer
+ *          interrupt, about once per millisecond: one register read.
+ */
+void mx8mp_clock_check(void) {
+
+#if MX8MP_NO_INIT == FALSE
+  if (MX8MP_CCM_ROOT(MX8MP_ROOT_ARM_M7) != MX8MP_M7_ROOT_VALUE) {
+    MX8MP_CCM_ROOT(MX8MP_ROOT_ARM_M7) = MX8MP_M7_ROOT_VALUE;
   }
 #endif
 }
