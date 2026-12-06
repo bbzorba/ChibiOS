@@ -18,8 +18,10 @@
  * @file    ECSPIv1/hal_spi_lld.h
  * @brief   i.MX 8M ECSPI SPI driver low level header.
  * @details SPID1..SPID3 are ECSPI1..ECSPI3, master mode only, channel 0,
- *          8-bit frames, no DMA. The chip select is always a GPIO handled
- *          by the SPI_SELECT_MODE of the HAL (the SS pad is not used).
+ *          no DMA. Two chip select styles, chosen per configuration
+ *          (@p hwcs): a GPIO handled by the SPI_SELECT_MODE of the HAL
+ *          (8-bit bursts), or the ECSPI's own SS0 pad (one burst per
+ *          transfer, see hal_spi_lld.c).
  *
  * @addtogroup SPI
  * @{
@@ -57,11 +59,13 @@
 
 /* CONREG.*/
 #define MX8MP_ECSPI_CON_EN                  (1U << 0)
+#define MX8MP_ECSPI_CON_XCH                 (1U << 2)
 #define MX8MP_ECSPI_CON_SMC                 (1U << 3)
 #define MX8MP_ECSPI_CON_CH0_MASTER          (1U << 4)
 #define MX8MP_ECSPI_CON_POST_SHIFT          8U
 #define MX8MP_ECSPI_CON_PRE_SHIFT           12U
 #define MX8MP_ECSPI_CON_BURST_SHIFT         20U
+#define MX8MP_ECSPI_CON_BURST_MASK          (0xFFFU << MX8MP_ECSPI_CON_BURST_SHIFT)
 /* CONFIGREG, channel 0 bits.*/
 #define MX8MP_ECSPI_CFG_SCLK_PHA            (1U << 0)
 #define MX8MP_ECSPI_CFG_SCLK_POL            (1U << 4)
@@ -124,6 +128,16 @@
 #endif
 
 /**
+ * @brief   Longest transfer, in bytes, of a configuration with the hardware
+ *          chip select (@p hwcs). The whole burst is preloaded into the
+ *          64 word TX FIFO and its answer fits the 64 word RX FIFO, so the
+ *          burst never depends on interrupt latency. Longer transfers are
+ *          not started (the RM allows up to 512 bytes per burst, but that
+ *          needs refills while SS0 is asserted).
+ */
+#define MX8MP_SPI_HWCS_MAX_BYTES            256U
+
+/**
  * @brief   Words received before the driver wakes up to refill the TX FIFO
  *          (and the number it asks the RX FIFO to hold for the last
  *          interrupt of a transfer).
@@ -175,6 +189,8 @@ typedef struct hal_spi_driver SPIDriver;
   size_t                    rxleft;                                         \
   const uint8_t             *txp;                                           \
   uint8_t                   *rxp;                                           \
+  /* Bytes of the burst in progress (hardware chip select only).*/          \
+  size_t                    hwbytes;                                        \
   /* Debug counters: RX FIFO overflows seen, transfers started.*/           \
   uint32_t                  overflows;                                      \
   uint32_t                  transfers;
@@ -187,7 +203,10 @@ typedef struct hal_spi_driver SPIDriver;
   uint32_t                  clkdiv;                                         \
   /* CONFIGREG channel 0 mode bits: MX8MP_ECSPI_CFG_SCLK_POL/PHA (SCLK_CTL */\
   /* follows the polarity by itself).*/                                     \
-  uint32_t                  mode;
+  uint32_t                  mode;                                           \
+  /* Non-zero: the ECSPI drives its SS0 pad (active low, asserted for */    \
+  /* the whole transfer), the HAL does not select a GPIO.*/                 \
+  uint32_t                  hwcs;
 
 /*===========================================================================*/
 /* Driver macros.                                                            */
