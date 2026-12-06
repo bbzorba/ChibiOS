@@ -21,6 +21,7 @@
  *  - a high-priority thread feeds WDOG3 every 100 ms (armed for 2 s)
  *  - 't' measures the core clock against the system timer (GPT1 at 1 MHz)
  *    with the DWT cycle counter: both assumptions are checked at once
+ *  - 'l' measures how late thread sleeps wake up (GPT1 alarm + interrupt latency)
  *  - 'r' runs the ChibiOS RT test suite, 'o' the OS library one
  *  - 'h' help, any other key is echoed
  */
@@ -82,9 +83,29 @@ static void clock_check(void) {
            (unsigned)(MX8MP_CORE_CK / 1000000U));
 }
 
+static void sleep_latency(void) {
+  static const sysinterval_t req[] = {1, 2, 3, 5, 10, 100, 1000, 10000};
+  unsigned i, n;
+
+  chThdSleepMilliseconds(20);   /* let the console drain */
+  for (i = 0U; i < sizeof(req) / sizeof(req[0]); i++) {
+    int32_t lo = 0x7fffffff, hi = -0x7fffffff;
+    for (n = 0U; n < 50U; n++) {
+      systime_t t0 = chVTGetSystemTimeX();
+      chThdSleep(req[i]);
+      int32_t late = (int32_t)chTimeDiffX(t0, chVTGetSystemTimeX()) - (int32_t)req[i];
+      if (late < lo) lo = late;
+      if (late > hi) hi = late;
+    }
+    chprintf(con, "sleep %5u us: wake-up late by %d..%d us (50 runs)\r\n",
+             (unsigned)req[i], (int)lo, (int)hi);
+    chThdSleepMilliseconds(20);
+  }
+}
+
 static void help(void) {
 
-  chprintf(con, "keys: t clock check, r RT test suite, o OSLIB test suite, "
+  chprintf(con, "keys: t clock check, l sleep latency, r RT test suite, o OSLIB test suite, "
                 "h help\r\n");
 }
 
@@ -117,6 +138,9 @@ int main(void) {
     switch (c) {
     case 't':
       clock_check();
+      break;
+    case 'l':
+      sleep_latency();
       break;
     case 'r':
       test_execute(con, &rt_test_suite);
