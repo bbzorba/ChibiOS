@@ -37,6 +37,10 @@
 #define MX8MP_WDOG3_BASE        0x302A0000U
 #define MX8MP_GPT1_BASE         0x302D0000U
 #define MX8MP_IOMUXC_BASE       0x30330000U
+#define MX8MP_PWM1_BASE         0x30660000U
+#define MX8MP_PWM2_BASE         0x30670000U
+#define MX8MP_PWM3_BASE         0x30680000U
+#define MX8MP_PWM4_BASE         0x30690000U
 #define MX8MP_SRC_BASE          0x30390000U
 #define MX8MP_ECSPI1_BASE       0x30820000U
 #define MX8MP_ECSPI2_BASE       0x30830000U
@@ -54,6 +58,12 @@
  */
 /* GPT attributes.*/
 #define MX8MP_HAS_GPT1          TRUE
+
+/* PWM attributes: four blocks with one output each.*/
+#define MX8MP_HAS_PWM1          TRUE
+#define MX8MP_HAS_PWM2          TRUE
+#define MX8MP_HAS_PWM3          TRUE
+#define MX8MP_HAS_PWM4          TRUE
 
 /* UART attributes.*/
 #define MX8MP_HAS_UART1         TRUE
