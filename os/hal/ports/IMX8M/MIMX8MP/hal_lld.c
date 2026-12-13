@@ -104,6 +104,16 @@ void mx8mp_mpu_init(void) {
     mpuConfigureRegion(r, 0U, 0U);
   }
 
+  /* 0x08000000-0x0FFFFFFF (FlexSPI window, no flash behind it): no access, no
+     execution. The default memory map treats it as Normal memory, where the
+     M7 may read speculatively: once a register held a value in this range
+     (the microsecond clock passes 0x08000000 at 134.2 s) such a read hung the
+     bus and froze the core, with no fault. The MPU suppresses speculative
+     accesses to a no-access region.*/
+  mpuConfigureRegion(MPU_REGION_3, 0x08000000U,
+                     MPU_RASR_ATTR_AP_NA_NA | MPU_RASR_ATTR_XN |
+                     MPU_RASR_SIZE_128M | MPU_RASR_ENABLE);
+
   mpuEnable(MPU_CTRL_PRIVDEFENA);
 }
 
