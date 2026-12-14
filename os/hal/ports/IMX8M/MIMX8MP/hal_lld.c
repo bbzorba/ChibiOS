@@ -68,51 +68,59 @@ static const uint8_t mx8mp_m7_gates[] = {
  * @brief   MPU setup for an M7 image running next to Linux.
  * @details Called from @p __cpu_init(), before the caches are enabled and
  *          before .data/.bss are touched. Region numbers grow with priority.
- *          - 0: peripheral space 0x30000000-0x3FFFFFFF as Device, XN. The
+ *          - 0: the whole 4 GB no access, XN (background). The default
+ *               memory map treats large parts of the address space as
+ *               Normal memory (0x00000000-0x3FFFFFFF, 0x60000000-0x9FFFFFFF)
+ *               and the M7 may read Normal memory speculatively, e.g.
+ *               through a register that holds a timestamp. On this SoC some
+ *               of those addresses have nothing behind them that answers: a
+ *               speculative read there never completes and the core stalls
+ *               on the bus with no fault (seen when the microsecond clock
+ *               passed 0x08000000 at 134.2 s, FlexSPI window, and
+ *               0x28800000 at 679.5 s). The MPU suppresses speculative
+ *               accesses to a no-access region, so only the windows below
+ *               are reachable at all.
+ *          - 1: peripheral space 0x30000000-0x3FFFFFFF as Device, XN. The
  *               M7's speculative reads into this space otherwise disturb
  *               other bus masters (seen as eMMC errors under U-Boot).
- *          - 1: the shared memory window (RPMsg) Normal, non-cacheable, XN:
+ *          - 2: the shared memory window (RPMsg) Normal, non-cacheable, XN:
  *               the M7 caches are not coherent with the A53s.
- *          - 2: the M7's DDR window Normal, write-back cacheable,
+ *          - 3: the M7's DDR window Normal, write-back cacheable,
  *               executable.
+ *          The system space (0xE0000000-0xE00FFFFF: NVIC, SCB, MPU) is
+ *          always reachable, the MPU does not apply to it.
  */
 void mx8mp_mpu_init(void) {
 
   mpuDisable();
 
-  mpuConfigureRegion(MPU_REGION_0, 0x30000000U,
+  mpuConfigureRegion(MPU_REGION_0, 0x00000000U,
+                     MPU_RASR_ATTR_AP_NA_NA | MPU_RASR_ATTR_XN |
+                     MPU_RASR_SIZE_4G | MPU_RASR_ENABLE);
+
+  mpuConfigureRegion(MPU_REGION_1, 0x30000000U,
                      MPU_RASR_ATTR_AP_RW_RW | MPU_RASR_ATTR_SHARED_DEVICE |
                      MPU_RASR_ATTR_XN | MPU_RASR_SIZE_256M | MPU_RASR_ENABLE);
 
 #if MX8MP_SHMEM_SIZE > 0U
-  mpuConfigureRegion(MPU_REGION_1, MX8MP_SHMEM_BASE,
+  mpuConfigureRegion(MPU_REGION_2, MX8MP_SHMEM_BASE,
                      MPU_RASR_ATTR_AP_RW_RW | MPU_RASR_ATTR_NON_CACHEABLE |
                      MPU_RASR_ATTR_S | MPU_RASR_ATTR_XN |
                      MPU_RASR_SIZE(__builtin_ctz(MX8MP_SHMEM_SIZE) - 1U) |
                      MPU_RASR_ENABLE);
 #else
-  mpuConfigureRegion(MPU_REGION_1, 0U, 0U);
+  mpuConfigureRegion(MPU_REGION_2, 0U, 0U);
 #endif
 
-  mpuConfigureRegion(MPU_REGION_2, MX8MP_DDR_BASE,
+  mpuConfigureRegion(MPU_REGION_3, MX8MP_DDR_BASE,
                      MPU_RASR_ATTR_AP_RW_RW | MPU_RASR_ATTR_CACHEABLE_WB_WA |
                      MPU_RASR_SIZE(__builtin_ctz(MX8MP_DDR_SIZE) - 1U) |
                      MPU_RASR_ENABLE);
 
-  /* Regions possibly left behind by a bootloader.*/
-  for (uint32_t r = 3U; r < 8U; r++) {
+  /* Regions possibly left behind by a bootloader (the M7 has 8 or 16).*/
+  for (uint32_t r = 4U; r < ((MPU->TYPE >> 8U) & 0xFFU); r++) {
     mpuConfigureRegion(r, 0U, 0U);
   }
-
-  /* 0x08000000-0x0FFFFFFF (FlexSPI window, no flash behind it): no access, no
-     execution. The default memory map treats it as Normal memory, where the
-     M7 may read speculatively: once a register held a value in this range
-     (the microsecond clock passes 0x08000000 at 134.2 s) such a read hung the
-     bus and froze the core, with no fault. The MPU suppresses speculative
-     accesses to a no-access region.*/
-  mpuConfigureRegion(MPU_REGION_3, 0x08000000U,
-                     MPU_RASR_ATTR_AP_NA_NA | MPU_RASR_ATTR_XN |
-                     MPU_RASR_SIZE_128M | MPU_RASR_ENABLE);
 
   mpuEnable(MPU_CTRL_PRIVDEFENA);
 }
